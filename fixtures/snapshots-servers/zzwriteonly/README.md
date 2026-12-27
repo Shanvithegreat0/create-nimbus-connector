@@ -15,6 +15,15 @@ nimbus connector auth zzwriteonly
 nimbus ask "Summarize my recent activity in Zzwriteonly"
 ```
 
+The gateway passes the credentials to the connector. To run it without the gateway, set the variables it reads:
+
+```bash
+export ZZWRITEONLY_TOKEN=...
+export NIMBUS_MCP_ZZWRITEONLY_WRITE_SCOPE=item:...
+```
+
+`NIMBUS_MCP_ZZWRITEONLY_WRITE_SCOPE` lists what the write tools may change, separated by commas. Without it they refuse every write.
+
 ## See also
 
 - [Zzwriteonly Connector Documentation](https://nimbus-agent.dev/user-guide/connectors/)

@@ -1,12 +1,13 @@
+import { byCodeUnit } from "../by-code-unit.ts";
 import { DEFAULT_STANDALONE_LICENSE, defaultLicenseFor } from "../license.ts";
 import type { ConnectorSpec } from "../spec.ts";
 import type { GeneratedFile } from "../types.ts";
 import type { GenerateTarget } from "./index.ts";
+import { writeScopeEnv } from "./server/consent.ts";
 
 /**
- * `license` affects the standalone README only. The servers-target README's License section is
- * byte-locked against the real connectors and stays the literal "AGPL-3.0" those files
- * carry — note that is the section heading text, not the SPDX id in package.json.
+ * `license` affects the standalone README only. The servers-target README says "AGPL-3.0", as every
+ * connector in that repository does — that is the section's text, not the SPDX id in package.json.
  */
 export function emitReadme(
   spec: ConnectorSpec,
@@ -26,11 +27,7 @@ export function emitReadme(
  * outright) rather than as a server.ts comment, since no corpus connector carries one and
  * emitting one would forfeit byte-matching for exactly the connectors that need the caveat.
  *
- * Standalone-only: the servers-target README is one of the six files byte-diffed against the
- * Nimbus corpus, and no corpus README carries this text (confirmed by grep across all 94).
- * Emitting it there would introduce a permanent mismatch for the next read-only-kit fixture
- * whose README is still generator boilerplate — the standalone README is authored outright
- * by this generator, so it costs nothing there.
+ * Standalone-only: no README in nimbus-mcp-servers carries this text.
  */
 function readOnlyKitCaveat(spec: ConnectorSpec): string {
   return spec.style === "read-only-kit"
@@ -42,7 +39,39 @@ function readOnlyKitCaveat(spec: ConnectorSpec): string {
     : "";
 }
 
+/** Shell lines as a block to paste, or "" when there are none. */
+function exportBlock(lines: readonly string[], lead: string): string {
+  if (lines.length === 0) return "";
+  return `${lead}\n\n\`\`\`bash\n${lines.join("\n")}\n\`\`\`\n\n`;
+}
+
+const exportLine = (name: string): string => `export ${name}=...`;
+
+/**
+ * nimbus-mcp-servers' own tests refuse a connector whose README does not name a variable its code
+ * reads: outside the gateway, the README is the only place to learn it before the first error. The
+ * names are sorted, because `--from-connector` recovers the variables but not the order of a spec.
+ * The write scope comes last, with what it means: without it every write is refused there.
+ */
 function serversReadme(spec: ConnectorSpec, t: string): string {
+  const scope = writeScopeEnv(spec);
+  const targets = (spec.writeScope?.kinds ?? []).map((kind) => `${kind}:...`).join(",");
+  const variables = exportBlock(
+    [
+      ...spec.env
+        .flatMap((e) => e.vars)
+        .sort(byCodeUnit)
+        .map(exportLine),
+      ...(scope === undefined ? [] : [`export ${scope}=${targets}`]),
+    ],
+    (spec.env.length === 0 ? "" : "The gateway passes the credentials to the connector. ") +
+      "To run it without the gateway, set the variables it reads:",
+  );
+  const scopeNote =
+    scope === undefined
+      ? ""
+      : `\`${scope}\` lists what the write tools may change, separated by commas. Without it they ` +
+        "refuse every write.\n\n";
   return `# ${t} Connector
 
 ## What this is
@@ -60,7 +89,7 @@ nimbus connector auth ${spec.name}
 nimbus ask "Summarize my recent activity in ${t}"
 \`\`\`
 
-## See also
+${variables}${scopeNote}## See also
 
 - [${t} Connector Documentation](https://nimbus-agent.dev/user-guide/connectors/)
 - [Nimbus Architecture Overview](https://nimbus-agent.dev/architecture-overview/)
@@ -80,20 +109,12 @@ function standaloneReadme(spec: ConnectorSpec, t: string, license: string): stri
       ? `${DEFAULT_STANDALONE_LICENSE} — no license is granted for this package. Regenerate with ` +
         "`--license <spdx>`, or edit `package.json` and this section, to publish under one."
       : license;
-  const vars = spec.env.flatMap((e) => e.vars);
   // A hand-rolled spec with `env: []` and literal inlineHeaders is valid and reads nothing
-  // from the environment. Emitting the sentence plus an empty ```bash fence would tell the
-  // reader to set credentials and then show them none.
-  const credentials =
-    vars.length === 0
-      ? ""
-      : `Set the credentials this connector reads from the environment:
-
-\`\`\`bash
-${vars.map((v) => `export ${v}=...`).join("\n")}
-\`\`\`
-
-`;
+  // from the environment.
+  const credentials = exportBlock(
+    spec.env.flatMap((e) => e.vars).map(exportLine),
+    "Set the credentials this connector reads from the environment:",
+  );
   return `# ${t} Connector
 
 ## What this is
@@ -109,7 +130,7 @@ bun run build
 
 ## Quickstart
 
-${credentials}${vars.length === 0 ? "Register" : "Then register"} it with Nimbus, or run it directly over stdio:
+${credentials}${credentials === "" ? "Register" : "Then register"} it with Nimbus, or run it directly over stdio:
 
 \`\`\`bash
 bun src/server.ts
