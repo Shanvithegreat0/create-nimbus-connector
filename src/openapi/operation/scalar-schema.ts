@@ -82,6 +82,8 @@ function nullableScalar(schema: OpenApiSchemaNode): OpenApiSchemaNode | undefine
   const flattened = { ...schema };
   delete flattened[keyword];
   for (const [key, value] of Object.entries(scalarBranch)) {
+    // Outer annotations describe the argument; unlike constraints, they need not agree.
+    if (NULL_BRANCH_KEYS.has(key) && Object.hasOwn(flattened, key)) continue;
     if (Object.hasOwn(flattened, key) && !Object.is(flattened[key], value)) return undefined;
     // Define a data property even for unusual names such as "__proto__".
     Object.defineProperty(flattened, key, {
