@@ -88,8 +88,8 @@ describe("emitPackageJson", () => {
   it("declares exactly the three connector dependencies", () => {
     const pkg = JSON.parse(emitPackageJson(spec, "servers").content);
     expect(pkg.dependencies).toEqual({
-      "@modelcontextprotocol/sdk": "1.32.2",
-      "@nimbus-dev/sdk": "^2.3.0",
+      "@modelcontextprotocol/sdk": "1.32.3",
+      "@nimbus-dev/sdk": "^4.2.0",
       zod: "^4.6.7",
     });
   });
@@ -127,8 +127,8 @@ describe("standalone package.json", () => {
     // The two targets shared these literals, which held every standalone package on whatever
     // the corpus pinned. the since-retired diff:golden byte-locked the corpus side only, so only it
     // could lag; "declares exactly the three connector dependencies" above holds that side still.
-    expect(pkg().dependencies["@modelcontextprotocol/sdk"]).toBe("1.32.0");
-    expect(pkg().dependencies.zod).toBe("^4.6.5");
+    expect(pkg().dependencies["@modelcontextprotocol/sdk"]).toBe("1.32.3");
+    expect(pkg().dependencies.zod).toBe("^4.6.7");
     expect(Object.keys(pkg().dependencies)).toEqual(
       Object.keys(JSON.parse(emitPackageJson(spec, "servers").content).dependencies),
     );
@@ -164,7 +164,7 @@ describe("standalone package.json", () => {
 
   it("leaves the servers target untouched", () => {
     const mono = JSON.parse(emitPackageJson(spec, "servers").content);
-    expect(mono.dependencies["@nimbus-dev/sdk"]).toBe("^2.3.0");
+    expect(mono.dependencies["@nimbus-dev/sdk"]).toBe("^4.2.0");
     expect(mono.scripts.build).toBeUndefined();
     // The workspace root supplies both — declaring them here would change golden bytes.
     expect(mono.devDependencies).toEqual({ "@types/bun": "latest" });
@@ -331,9 +331,9 @@ describe("SDK floor", () => {
     expect(pkg.dependencies["@nimbus-dev/sdk"]).toBe("^4.0.0");
   });
 
-  it("leaves the servers floor at ^2.3.0 regardless of search", () => {
+  it("leaves the servers floor at ^4.2.0 regardless of search", () => {
     const pkg = JSON.parse(emitPackageJson(searchSpec, "servers", "AGPL-3.0-only").content);
-    expect(pkg.dependencies["@nimbus-dev/sdk"]).toBe("^2.3.0");
+    expect(pkg.dependencies["@nimbus-dev/sdk"]).toBe("^4.2.0");
   });
 });
 
