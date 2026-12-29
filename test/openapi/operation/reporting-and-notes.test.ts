@@ -481,6 +481,23 @@ describe("nullable scalar schemas", () => {
     expect(mapped.notes.join("\n")).toContain('format "custom"');
   });
 
+  it("maps optional enum unions with distinct inner and outer annotations", () => {
+    for (const keyword of ["anyOf", "oneOf"]) {
+      const mapped = mustMap(
+        query({
+          [keyword]: [
+            { type: "string", enum: ["a", "b"], title: "Color", description: "Enum values" },
+            { type: "null" },
+          ],
+          title: "Q",
+          description: "Selected color",
+        }),
+      );
+      expect(argsOf(mapped)).toEqual({ q: { type: "string", optional: true, values: ["a", "b"] } });
+      expect(mapped.notes.join("\n")).toContain("cannot send null");
+    }
+  });
+
   it("maps nullable integer body properties with preserved bounds and drops a null default", () => {
     const mapped = mustMap(
       onePath("/widgets", "post", {
