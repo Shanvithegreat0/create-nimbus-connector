@@ -2,7 +2,9 @@ import { byCodeUnit } from "../by-code-unit.ts";
 import { DEFAULT_STANDALONE_LICENSE, defaultLicenseFor } from "../license.ts";
 import type { ConnectorSpec } from "../spec.ts";
 import type { GeneratedFile } from "../types.ts";
+import { manifestCredentials, undeclaredVariables } from "./credentials.ts";
 import type { GenerateTarget } from "./index.ts";
+import { AWS_ENV_VARS, cliTools } from "./server/cli.ts";
 import { writeScopeEnv } from "./server/consent.ts";
 
 /**
@@ -48,6 +50,30 @@ function exportBlock(lines: readonly string[], lead: string): string {
 const exportLine = (name: string): string => `export ${name}=...`;
 
 /**
+ * How the command-line tool behind a `cli` connector signs in. The connector reads no credential
+ * itself, so without this its README said nothing about one, and nimbus-mcp-servers' tests refuse
+ * a README that leaves the reader without an answer. `GOOGLE_APPLICATION_CREDENTIALS` is passed on
+ * but not named: gcloud does not sign in with it.
+ */
+function cliSignIn(spec: ConnectorSpec): string {
+  const cli = spec.cli;
+  if (cli === undefined || cliTools(spec).length === 0) return "";
+  const runs = `The tools run \`${cli.command[0]}\`, which uses its own sign-in`;
+  if (cli.env === "aws") {
+    const names = AWS_ENV_VARS.map((name) => `\`${name}\``).join(", ");
+    return `${runs}. These variables are passed on to it when they are set: ${names}.\n\n`;
+  }
+  if (cli.env === "gcloud") {
+    const project =
+      cli.projectArgs === "gcloud"
+        ? " `GOOGLE_CLOUD_PROJECT` chooses the project; without it, the configured one is used."
+        : "";
+    return `${runs}, or the credential file that \`CLOUDSDK_AUTH_CREDENTIAL_FILE_OVERRIDE\` names.${project}\n\n`;
+  }
+  return `${runs}. The connector reads no environment variable for it.\n\n`;
+}
+
+/**
  * nimbus-mcp-servers' own tests refuse a connector whose README does not name a variable its code
  * reads: outside the gateway, the README is the only place to learn it before the first error. The
  * names are sorted, because `--from-connector` recovers the variables but not the order of a spec.
@@ -89,7 +115,7 @@ nimbus connector auth ${spec.name}
 nimbus ask "Summarize my recent activity in ${t}"
 \`\`\`
 
-${variables}${scopeNote}## See also
+${cliSignIn(spec)}${variables}${scopeNote}## See also
 
 - [${t} Connector Documentation](https://nimbus-agent.dev/user-guide/connectors/)
 - [Nimbus Architecture Overview](https://nimbus-agent.dev/architecture-overview/)
@@ -99,6 +125,40 @@ ${variables}${scopeNote}## See also
 
 AGPL-3.0
 `;
+}
+
+/** `nimbus connector tools` takes the id Nimbus derives from the manifest's. */
+const extensionServiceId = (id: string): string =>
+  `ext_${id.toLowerCase().replaceAll(/[^a-z0-9]/g, "_")}`;
+
+/** The steps that let the connector run inside Nimbus, credentials included. */
+function nimbusSteps(spec: ConnectorSpec): string {
+  const names = Object.keys(manifestCredentials(spec));
+  const optional = spec.env
+    .filter((e) => e.default !== undefined)
+    .flatMap((e) => e.vars)
+    .sort(byCodeUnit);
+  const undeclared = undeclaredVariables(spec);
+  const list = (vars: readonly string[]): string => vars.map((v) => `\`${v}\``).join(", ");
+  const steps = [
+    "nimbus extension install .",
+    `nimbus extension approve ${spec.id}`,
+    ...names.map((name) => `nimbus extension credential set ${spec.id} ${name}`),
+    `nimbus connector tools ${extensionServiceId(spec.id)}`,
+  ];
+  return (
+    exportBlock(steps, "Install it in Nimbus, from this directory:") +
+    (names.length === 0
+      ? ""
+      : "Nimbus asks for each credential and keeps it in its Vault. It does not pass on the " +
+        "variables of your shell.\n\n") +
+    (optional.length === 0
+      ? ""
+      : `These have a default and may stay unset: ${list(optional)}.\n\n`) +
+    (undeclared.length === 0
+      ? ""
+      : `Nimbus does not accept these names, so they stay unset there: ${list(undeclared)}.\n\n`)
+  );
 }
 
 function standaloneReadme(spec: ConnectorSpec, t: string, license: string): string {
@@ -113,7 +173,7 @@ function standaloneReadme(spec: ConnectorSpec, t: string, license: string): stri
   // from the environment.
   const credentials = exportBlock(
     spec.env.flatMap((e) => e.vars).map(exportLine),
-    "Set the credentials this connector reads from the environment:",
+    "To run it directly over stdio, set the variables it reads:",
   );
   return `# ${t} Connector
 
@@ -130,7 +190,7 @@ bun run build
 
 ## Quickstart
 
-${credentials}${credentials === "" ? "Register" : "Then register"} it with Nimbus, or run it directly over stdio:
+${nimbusSteps(spec)}${credentials}${credentials === "" ? "To run it directly over stdio:" : "Then start it:"}
 
 \`\`\`bash
 bun src/server.ts

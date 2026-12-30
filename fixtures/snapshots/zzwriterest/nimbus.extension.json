@@ -3,7 +3,7 @@
   "displayName": "ZZ Write Rest",
   "version": "0.1.0",
   "description": "Throwaway write-fixture connector, rest-kit style with bearer auth. Exercises the write effect end to end.",
-  "author": "Nimbus",
+  "author": "TODO: your name",
   "entrypoint": "dist/server.js",
   "runtime": "bun",
   "permissions": {
@@ -11,5 +11,10 @@
   },
   "hitlRequired": ["write"],
   "syncInterval": 300,
+  "credentials": {
+    "token": {
+      "env": "ZZWRITEREST_TOKEN"
+    }
+  },
   "minNimbusVersion": "0.2.0"
 }

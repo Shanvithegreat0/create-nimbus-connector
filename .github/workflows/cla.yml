@@ -92,7 +92,7 @@ jobs:
       # resolves GitHub's API and the runner's own endpoints and an allowlist that drifts
       # would fail an outside contributor's pull request for a reason they cannot act on.
       - name: Harden Runner
-        uses: step-security/harden-runner@e14015d583714f6e62063499dc959a02595150a1 # v2.21.1
+        uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
         with:
           egress-policy: audit
 
@@ -114,7 +114,7 @@ jobs:
       # it was reachable only by anything else the third-party action might do with it.
       - name: Mint CLA App token
         id: apptoken
-        uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3.2.0
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
           client-id: ${{ secrets.CLA_BOT_CLIENT_ID }}
           private-key: ${{ secrets.CLA_BOT_PRIVATE_KEY }}
@@ -134,3 +134,12 @@ jobs:
           allowlist: ${{ env.CLA_ALLOWLIST }}
           custom-pr-sign-comment: 'I have read the CLA Document and I hereby sign the CLA'
           custom-notsigned-prcomment: 'Thanks for your PR. Before it can be merged, please sign the [Individual CLA](https://github.com/nimbus-agent/.github/blob/main/CLA/ICLA.md) by commenting exactly: **I have read the CLA Document and I hereby sign the CLA**. Contributing on behalf of an employer? See the [Corporate CLA](https://github.com/nimbus-agent/.github/blob/main/CLA/CCLA.md).'
+
+      # The action above believes the name written in a commit that belongs to no GitHub account, reads only the first
+      # 100 commits, and never asks whether the account that opened the pull request signed. This step checks all three.
+      - name: Check who wrote the commits
+        if: github.event_name == 'pull_request_target'
+        uses: nimbus-agent/.github/actions/cla-authors@5f8e4102527fc974d3fbd4578e3b0d9894a450aa # main (no releases)
+        with:
+          signatures: 'signatures/version1/cla.json'
+          exceptions: 'asafgolombek,claude'
